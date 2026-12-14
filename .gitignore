@@ -1,0 +1,28 @@
+.gradle/
+build/
+
+*.swp
+
+bin/
+
+# Staged Docker artifacts (placed by build.sh)
+docker/writer/writer
+docker/exporter/exporter
+docker/customers-service/*.jar
+
+.idea/
+.claude/
+
+*.class
+
+.classpath
+.project
+.settings/
+
+.worktrees/
+.polytoken/
+
+.DS_Store
+
+# Rust build output (workspace-level target/)
+target/

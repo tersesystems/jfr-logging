@@ -1,0 +1,11 @@
+<configuration>
+  <!-- Records every logging event as a com.tersesystems.jfr.logging.JfrLogEvent -->
+  <appender name="JFR" class="com.tersesystems.jfr.logback.LogbackJfrAppender"/>
+
+  <!-- The demo logger speaks at TRACE so all three levels show up in the recording. -->
+  <logger name="com.tersesystems.jfr.demo" level="TRACE"/>
+
+  <root level="INFO">
+    <appender-ref ref="JFR"/>
+  </root>
+</configuration>

@@ -1,0 +1,37 @@
+name: Java tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "**"
+      - ".github/workflows/java-tests.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 26
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Same gate as .githooks/pre-commit. The Error Prone Gradle extension is not
+      # available for Gradle 9, so warnings are read from the compiler output instead.
+      - name: Fail on compiler warnings
+        shell: bash
+        run: |
+          ./gradlew clean compileJava --console=plain 2>&1 | tee "$RUNNER_TEMP/compile.log"
+          if grep -q 'warning:' "$RUNNER_TEMP/compile.log"; then
+            echo "Compiler warnings found; see the output above." >&2
+            exit 1
+          fi
+
+      # Compiles, tests, checks formatting (Spotless) and builds every module's jars.
+      - run: ./gradlew build
