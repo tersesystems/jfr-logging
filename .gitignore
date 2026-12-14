@@ -11,6 +11,8 @@ docker/exporter/exporter
 docker/customers-service/*.jar
 
 .idea/
+.idea_modules/
+*.iml
 .claude/
 
 *.class

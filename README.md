@@ -94,6 +94,79 @@ fastjson2 and expects the OpenTelemetry SDK to come from the application; the
 log4j2 jar bundles `core` and fastjson2 and expects log4j-core to come from the
 application.
 
+## JFR retry proof
+
+A flaky test can pass on retry and leave CI green. If the first attempt is
+the only time the bug appears, that’s the attempt you want to inspect. The
+Logback retry proof shows how to save its JFR recording while letting Gradle
+retry the test as usual. You can see the DEBUG log that led up to the failure
+even when that message never reached the console.
+
+### Run the proof
+
+```sh
+./gradlew :logback:verifyJfrRetryProof
+```
+
+Expect three intentional failures followed by three passes and the line
+`JFR retry proof verified.` One fixture fails in the test body, one in
+`@BeforeEach`, and one in `@AfterEach`. A JUnit listener dumps the recording
+as soon as JUnit reports each failure. Gradle then retries the fixture once.
+The regular test suite runs separately.
+
+The verifier checks for a failed first attempt with a readable recording and
+a successful second attempt for each fixture. For the main fixture, it also
+checks Gradle’s XML report for a `flakyFailure` and confirms that the DEBUG
+message occurred during the failed attempt and stayed out of the console.
+
+### Inspect the failed attempt
+
+Open the recording in JDK Mission Control or print its events from the repo
+root. This command opens the main fixture’s recording.
+
+```sh
+jfr print --events com.tersesystems.jfr.logging.JfrLogEvent,com.tersesystems.jfr.logback.proof.TestAttemptEvent \
+  logback/build/jfrRetryProof/evidence/recordings/*.jfr
+```
+
+Look for a DEBUG `JfrLogEvent` whose message starts with
+`jfr-retry-proof-sentinel`. It was logged in setup, before the test threw.
+The `TestAttemptEvent` gives you the JUnit test ID, attempt number `1`, and
+outcome `FAILED`. To see the successful retry, look in `evidence/attempts/`
+for the same test ID with attempt number `2` and outcome `SUCCESSFUL`.
+
+The main fixture writes to `logback/build/jfrRetryProof/`. The two callback
+fixtures write to `logback/build/jfrRetryProofCallbacks/`. Both directories
+hold recordings, attempt metadata, and the worker console under `evidence/`,
+with Gradle’s HTML and XML results under `reports/`.
+
+### Find the evidence in GitHub Actions
+
+The [Java tests workflow](.github/workflows/java-tests.yml) runs the proof
+after the build and uploads both `evidence/` directories as
+`jfr-retry-proof-evidence`. The artifact is kept for three days. On success,
+the job summary names the failed test and links to the artifact. If verification
+fails, look for any partial evidence in the run’s **Artifacts** list. The JFR
+recordings contain only the synthetic fixtures’ log and attempt events.
+
+After running the proof locally to compile the verifier, you can check an
+extracted artifact with the command below. Use `--artifact` because the
+download omits Gradle’s XML reports.
+
+```sh
+java -cp logback/build/classes/java/jfrRetryProof \
+  com.tersesystems.jfr.logback.proof.ProofVerifier \
+  path/to/artifact/jfrRetryProof path/to/artifact/jfrRetryProofCallbacks --artifact
+```
+
+### Simulate a failed recording dump
+
+Run `./gradlew :logback:verifyJfrRetryProof -PjfrRetryProof.injectDumpError=true`
+or enable `injectDumpError` when starting the GitHub Actions workflow manually.
+The tests still pass on retry, and the verifier fails because the recordings
+are missing. Look in `evidence/capture-errors.log` for the dump error and in
+the local Gradle reports for the original test failure.
+
 ## Preventing Data Loss
 
 The JVM silently drops a single event if the event's serialized size exceeds 256

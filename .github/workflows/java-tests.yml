@@ -8,6 +8,11 @@ on:
       - "**"
       - ".github/workflows/java-tests.yml"
   workflow_dispatch:
+    inputs:
+      injectDumpError:
+        description: "Run the proof with injected dump errors to drill the failure-path upload"
+        type: boolean
+        default: false
 
 jobs:
   test:
@@ -35,3 +40,61 @@ jobs:
 
       # Compiles, tests, checks formatting (Spotless) and builds every module's jars.
       - run: ./gradlew build
+
+      # Check that a real Gradle retry goes green while publishing a readable
+      # JFR recording of the failed invocation, including its DEBUG setup log. One
+      # command runs both proof tasks and the independent verifier; deliberately no
+      # continue-on-error here.
+      - name: JFR retry proof and evidence verification
+        id: proof
+        env:
+          # Opt-in failure-path drill (workflow_dispatch input); empty on other events.
+          PROOF_EXTRA_FLAGS: ${{ inputs.injectDumpError == true && '-PjfrRetryProof.injectDumpError=true' || '' }}
+        run: ./gradlew :logback:verifyJfrRetryProof $PROOF_EXTRA_FLAGS --console=plain
+
+      # Evidence uploads on green runs and on ordinary proof failures once the proof
+      # step actually ran; skipped when an earlier step never let it run. Only
+      # synthetic fixture data is captured. A warning (not an error) for missing
+      # files keeps the original failure visible when nothing was captured.
+      - name: Upload JFR retry proof evidence
+        id: proof-upload
+        if: always() && (steps.proof.outcome == 'success' || steps.proof.outcome == 'failure')
+        uses: actions/upload-artifact@v5
+        with:
+          name: jfr-retry-proof-evidence
+          path: |
+            logback/build/jfrRetryProof/evidence
+            logback/build/jfrRetryProofCallbacks/evidence
+          retention-days: 3
+          if-no-files-found: warn
+
+      # A green proof must have published evidence: the upload ID/URL is required
+      # here, so a silently empty artifact cannot pass. Skipped on failure, which
+      # avoids obscuring the earlier failure with an unconditional missing-file error.
+      - name: Publish JFR retry proof summary
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact_id="${{ steps.proof-upload.outputs.artifact-id }}"
+          artifact_url="${{ steps.proof-upload.outputs.artifact-url }}"
+          if [ -z "$artifact_id" ] || [ -z "$artifact_url" ]; then
+            echo "Proof is green but no evidence artifact was uploaded." >&2
+            exit 1
+          fi
+          failed_attempt_file=$(grep -rl '^outcome=FAILED$' \
+            logback/build/jfrRetryProof/evidence/attempts \
+            logback/build/jfrRetryProofCallbacks/evidence/attempts 2>/dev/null | head -n 1 || true)
+          if [ -z "$failed_attempt_file" ]; then
+            echo "Proof is green but no FAILED attempt metadata was found." >&2
+            exit 1
+          fi
+          test_id=$(sed -n 's/^uniqueId=//p' "$failed_attempt_file" | sed 's/\\:/:/g')
+          recording=$(sed -n 's/^recording=//p' "$failed_attempt_file")
+          {
+            echo "## JFR retry proof"
+            echo ""
+            echo "Green after one real Gradle retry. Failed attempt: \`$test_id\` (invocation 1, recovered on invocation 2)."
+            echo ""
+            echo "Evidence artifact: [$artifact_url]($artifact_url) — kept for 3 days, synthetic data only. Failed attempt's recording: \`$recording\`."
+          } >> "$GITHUB_STEP_SUMMARY"

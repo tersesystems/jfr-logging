@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Logback config for the JFR retry proof fixture only (isolated source set).
+  DEBUG from the proof package goes to the JFR appender; the console appender
+  stays at INFO, so the DEBUG sentinel must never appear on stdout.
+-->
+<configuration>
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <appender name="JFR" class="com.tersesystems.jfr.logback.LogbackJfrAppender"/>
+
+  <logger name="com.tersesystems.jfr.logback.proof" level="DEBUG" additivity="false">
+    <appender-ref ref="JFR"/>
+  </logger>
+
+  <root level="INFO">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration>
