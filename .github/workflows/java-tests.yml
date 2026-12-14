@@ -69,7 +69,11 @@ jobs:
         env:
           # Opt-in failure-path drill (workflow_dispatch input); empty on other events.
           PROOF_EXTRA_FLAGS: ${{ inputs.injectDumpError == true && '-PjfrRetryProof.injectDumpError=true' || '' }}
-        run: ./gradlew :logback:verifyJfrRetryProof $PROOF_EXTRA_FLAGS --console=plain
+        # setup-java exports the JDK paths, but Gradle only discovers the active JDK in this container.
+        run: >-
+          ./gradlew :logback:verifyJfrRetryProof
+          -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_26_X64
+          $PROOF_EXTRA_FLAGS --console=plain
 
       # Evidence uploads on green runs and on ordinary proof failures once the proof
       # step actually ran; skipped when an earlier step never let it run. Only
