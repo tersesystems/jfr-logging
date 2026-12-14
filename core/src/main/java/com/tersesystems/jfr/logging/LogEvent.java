@@ -48,8 +48,8 @@ public record LogEvent(
   }
 
   /**
-   * Writes this event to JFR without truncating variable-length string fields.
-   * Does nothing when the log event is disabled.
+   * Writes this event to JFR without truncating variable-length string fields. Does nothing when
+   * the log event is disabled.
    */
   public void write() {
     write(DEFAULT_MAX_FIELD_LENGTH);

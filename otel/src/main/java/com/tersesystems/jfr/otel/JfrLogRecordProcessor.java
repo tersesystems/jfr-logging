@@ -184,9 +184,7 @@ public final class JfrLogRecordProcessor implements LogRecordProcessor {
 
     private Builder() {}
 
-    /**
-     * Maximum length of a string field before truncation. Use {@code -1} to disable truncation.
-     */
+    /** Maximum length of a string field before truncation. Use {@code -1} to disable truncation. */
     public Builder maxFieldLength(int maxFieldLength) {
       if (maxFieldLength == 0 || maxFieldLength < -1) {
         throw new IllegalArgumentException(

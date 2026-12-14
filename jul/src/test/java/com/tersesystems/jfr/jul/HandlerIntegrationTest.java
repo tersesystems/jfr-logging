@@ -486,8 +486,7 @@ class HandlerIntegrationTest {
       recording.dump(jfrFile);
     }
 
-    assertEquals(
-        "D".repeat(5000), findOnly(jfrFile, LOG_EVENT).getString("message"));
+    assertEquals("D".repeat(5000), findOnly(jfrFile, LOG_EVENT).getString("message"));
   }
 
   // ── Fixtures ─────────────────────────────────────────────────────────────

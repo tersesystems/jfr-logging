@@ -501,9 +501,7 @@ class ProcessorIntegrationTest {
             "default-limit.jfr",
             recording -> logger.logRecordBuilder().setBody("D".repeat(5000)).emit());
 
-    assertEquals(
-        "D".repeat(5000),
-        Recordings.findOnly(jfrFile, LOG_EVENT).getString("message"));
+    assertEquals("D".repeat(5000), Recordings.findOnly(jfrFile, LOG_EVENT).getString("message"));
   }
 
   @Test
