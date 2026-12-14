@@ -96,76 +96,33 @@ application.
 
 ## JFR retry proof
 
-A flaky test can pass on retry and leave CI green. If the first attempt is
-the only time the bug appears, that’s the attempt you want to inspect. The
-Logback retry proof shows how to save its JFR recording while letting Gradle
-retry the test as usual. You can see the DEBUG log that led up to the failure
-even when that message never reached the console.
-
-### Run the proof
+A flaky test can pass on retry and leave CI green. The Logback proof saves a JFR
+recording of the first failure so you can line up its DEBUG logs with CPU
+samples, GC pauses, allocations, thread activity, and slow I/O. It uses the
+JDK’s built-in `profile` configuration.
 
 ```sh
 ./gradlew :logback:verifyJfrRetryProof
 ```
 
-Expect three intentional failures followed by three passes and the line
-`JFR retry proof verified.` One fixture fails in the test body, one in
-`@BeforeEach`, and one in `@AfterEach`. A JUnit listener dumps the recording
-as soon as JUnit reports each failure. Gradle then retries the fixture once.
-The regular test suite runs separately.
+Three fixtures fail once and pass on retry. A successful run prints
+`JFR retry proof verified.` Open the failed attempts’ `.jfr` files in JDK
+Mission Control or run `jfr summary` on them. Locally, look under
+`logback/build/jfrRetryProof*/evidence/recordings/`. In GitHub Actions,
+download `jfr-retry-proof-evidence` from the workflow run within three days.
 
-The verifier checks for a failed first attempt with a readable recording and
-a successful second attempt for each fixture. For the main fixture, it also
-checks Gradle’s XML report for a `flakyFailure` and confirms that the DEBUG
-message occurred during the failed attempt and stayed out of the console.
-
-### Inspect the failed attempt
-
-Open the recording in JDK Mission Control or print its events from the repo
-root. This command opens the main fixture’s recording.
+For a local investigation, use [`jfr configure`](https://egahlin.github.io/2022/05/31/improved-ergonomics.html)
+to tune the profile. For example, increase allocation sampling when looking
+for memory pressure.
 
 ```sh
-jfr print --events com.tersesystems.jfr.logging.JfrLogEvent,com.tersesystems.jfr.logback.proof.TestAttemptEvent \
-  logback/build/jfrRetryProof/evidence/recordings/*.jfr
+jfr configure --input profile.jfc allocation-profiling=high --output /tmp/jfr-retry.jfc
+./gradlew :logback:verifyJfrRetryProof -PjfrRetryProof.settingsFile=/tmp/jfr-retry.jfc
 ```
 
-Look for a DEBUG `JfrLogEvent` whose message starts with
-`jfr-retry-proof-sentinel`. It was logged in setup, before the test threw.
-The `TestAttemptEvent` gives you the JUnit test ID, attempt number `1`, and
-outcome `FAILED`. To see the successful retry, look in `evidence/attempts/`
-for the same test ID with attempt number `2` and outcome `SUCCESSFUL`.
-
-The main fixture writes to `logback/build/jfrRetryProof/`. The two callback
-fixtures write to `logback/build/jfrRetryProofCallbacks/`. Both directories
-hold recordings, attempt metadata, and the worker console under `evidence/`,
-with Gradle’s HTML and XML results under `reports/`.
-
-### Find the evidence in GitHub Actions
-
-The [Java tests workflow](.github/workflows/java-tests.yml) runs the proof
-after the build and uploads both `evidence/` directories as
-`jfr-retry-proof-evidence`. The artifact is kept for three days. On success,
-the job summary names the failed test and links to the artifact. If verification
-fails, look for any partial evidence in the run’s **Artifacts** list. The JFR
-recordings contain only the synthetic fixtures’ log and attempt events.
-
-After running the proof locally to compile the verifier, you can check an
-extracted artifact with the command below. Use `--artifact` because the
-download omits Gradle’s XML reports.
-
-```sh
-java -cp logback/build/classes/java/jfrRetryProof \
-  com.tersesystems.jfr.logback.proof.ProofVerifier \
-  path/to/artifact/jfrRetryProof path/to/artifact/jfrRetryProofCallbacks --artifact
-```
-
-### Simulate a failed recording dump
-
-Run `./gradlew :logback:verifyJfrRetryProof -PjfrRetryProof.injectDumpError=true`
-or enable `injectDumpError` when starting the GitHub Actions workflow manually.
-The tests still pass on retry, and the verifier fails because the recordings
-are missing. Look in `evidence/capture-errors.log` for the dump error and in
-the local Gradle reports for the original test failure.
+For suspected leaks, inspect `jdk.OldObjectSample` events in a longer
+reproduction. GC-root tracing can pause the JVM, so use it in a separate
+run when investigating timing-sensitive failures.
 
 ## Preventing Data Loss
 

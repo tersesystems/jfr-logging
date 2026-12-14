@@ -100,7 +100,14 @@ fun Test.configureJfrRetryProof(proofDir: Provider<Directory>, testClassPattern:
         }
     }
 
+    // JFR can record initial environment variables. The fixture needs none from Gradle.
+    setEnvironment(emptyMap<String, String>())
     systemProperty("jfr.retry.proof.root", rootDir.absolutePath)
+    providers.gradleProperty("jfrRetryProof.settingsFile").orNull?.let { path ->
+        val settingsFile = rootProject.file(path)
+        inputs.file(settingsFile)
+        systemProperty("jfr.retry.proof.settingsFile", settingsFile.absolutePath)
+    }
     // Off by default; set -PjfrRetryProof.injectDumpError=true to exercise the
     // capture-failure path (original failure stays visible, verifier rejects the
     // missing recording).

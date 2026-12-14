@@ -215,6 +215,11 @@ public final class ProofVerifier {
       Path recordingFile, String uniqueId, boolean requireSentinel) {
     List<RecordedEvent> events = readAllEvents(recordingFile);
 
+    expect(
+        events.stream()
+            .anyMatch(event -> "jdk.CPUInformation".equals(event.getEventType().getName())),
+        "recording " + recordingFile.getFileName() + " is missing JFR CPU information");
+
     RecordedEvent attemptEvent =
         events.stream()
             .filter(event -> ATTEMPT_EVENT_TYPE.equals(event.getEventType().getName()))

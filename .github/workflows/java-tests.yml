@@ -41,6 +41,25 @@ jobs:
       # Compiles, tests, checks formatting (Spotless) and builds every module's jars.
       - run: ./gradlew build
 
+  retry-proof:
+    needs: test
+    runs-on: ubuntu-latest
+    # The JFR profile records process details. Keep host processes outside its view.
+    container: ubuntu:24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            26
+
       # Check that a real Gradle retry goes green while publishing a readable
       # JFR recording of the failed invocation, including its DEBUG setup log. One
       # command runs both proof tasks and the independent verifier; deliberately no
@@ -54,8 +73,8 @@ jobs:
 
       # Evidence uploads on green runs and on ordinary proof failures once the proof
       # step actually ran; skipped when an earlier step never let it run. Only
-      # synthetic fixture data is captured. A warning (not an error) for missing
-      # files keeps the original failure visible when nothing was captured.
+      # proof evidence is uploaded. Missing files warn so the original capture
+      # failure stays visible.
       - name: Upload JFR retry proof evidence
         id: proof-upload
         if: always() && (steps.proof.outcome == 'success' || steps.proof.outcome == 'failure')
@@ -96,5 +115,5 @@ jobs:
             echo ""
             echo "Green after one real Gradle retry. Failed attempt: \`$test_id\` (invocation 1, recovered on invocation 2)."
             echo ""
-            echo "Evidence artifact: [$artifact_url]($artifact_url) — kept for 3 days, synthetic data only. Failed attempt's recording: \`$recording\`."
+            echo "Evidence artifact: [$artifact_url]($artifact_url) — kept for 3 days. Failed attempt's recording: \`$recording\`."
           } >> "$GITHUB_STEP_SUMMARY"

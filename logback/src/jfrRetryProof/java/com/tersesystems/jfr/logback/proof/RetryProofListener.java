@@ -8,11 +8,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.text.ParseException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Properties;
-import jdk.jfr.EventType;
-import jdk.jfr.FlightRecorder;
+import jdk.jfr.Configuration;
 import jdk.jfr.Recording;
 import org.junit.platform.engine.TestExecutionResult;
 import org.junit.platform.launcher.TestExecutionListener;
@@ -20,7 +20,7 @@ import org.junit.platform.launcher.TestIdentifier;
 import org.junit.platform.launcher.TestPlan;
 
 /**
- * Captures JFR evidence for the retry proof: one disk-backed {@code default} recording per test
+ * Captures JFR evidence for the retry proof: one disk-backed {@code profile} recording per test
  * plan execution, an attempt event per test invocation, and a synchronous dump per FAILED attempt.
  * Attempt ordinals come from persistent state under the proof directory so they survive worker
  * restarts between retry rounds.
@@ -30,9 +30,7 @@ import org.junit.platform.launcher.TestPlan;
  * for the serial proof fixture only: it does not support parallel test execution.
  *
  * <p>Registered through {@code META-INF/services}; inert when the {@code jfr.retry.proof.root}
- * property is absent, so an accidental classpath leak cannot touch ordinary tests. The recording
- * allowlists only the two proof event types: broader profiles would record runner system properties
- * and environment variables that must never reach the uploaded, synthetic-only evidence.
+ * property is absent, so an accidental classpath leak cannot touch ordinary tests.
  */
 public final class RetryProofListener implements TestExecutionListener {
 
@@ -96,25 +94,22 @@ public final class RetryProofListener implements TestExecutionListener {
       return;
     }
     try {
-      // A fresh recording starts from the registered event types, and broad profiles
-      // (such as the default configuration) record system properties, environment
-      // variables and process details that must not reach the uploaded artifact.
-      // Disable everything, then allowlist the two proof events only, so all
-      // published evidence stays synthetic.
-      recording = new Recording();
+      String settingsFile = System.getProperty("jfr.retry.proof.settingsFile");
+      Configuration settings =
+          settingsFile == null
+              ? Configuration.getConfiguration("profile")
+              : Configuration.create(Path.of(settingsFile));
+      recording = new Recording(settings);
       recording.setName("jfr-retry-proof");
       recording.setToDisk(true);
       recording.setMaxAge(MAX_RECORDING_AGE);
       recording.setMaxSize(MAX_RECORDING_BYTES);
-      for (EventType type : FlightRecorder.getFlightRecorder().getEventTypes()) {
-        recording.disable(type.getName());
-      }
       // The appender skips extraction while the log event is disabled: enable both
       // proof event types explicitly.
       recording.enable(LOG_EVENT_TYPE);
       recording.enable(ATTEMPT_EVENT_TYPE);
       recording.start();
-    } catch (RuntimeException e) {
+    } catch (IOException | ParseException | RuntimeException e) {
       recording = null;
       logCaptureError("starting the JFR recording", e);
     }
