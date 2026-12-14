@@ -35,24 +35,24 @@ val jfrRetryProofCallbacksDir = layout.buildDirectory.dir("jfrRetryProofCallback
 dependencies {
     api(project(":core"))
 
-    compileOnly("org.slf4j:slf4j-api:2.0.17")
-    compileOnly("ch.qos.logback:logback-classic:1.5.17")
+    compileOnly("org.slf4j:slf4j-api:2.0.18")
+    compileOnly("ch.qos.logback:logback-classic:1.6.8")
     implementation("com.alibaba.fastjson2:fastjson2:2.0.62")
 
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("org.mockito:mockito-junit-jupiter:5.22.0")
-    testImplementation("org.slf4j:slf4j-api:2.0.17")
-    testImplementation("ch.qos.logback:logback-classic:1.5.17")
+    testImplementation("org.slf4j:slf4j-api:2.0.18")
+    testImplementation("ch.qos.logback:logback-classic:1.6.8")
 
     "jfrRetryProofImplementation"(sourceSets["main"].output)
     "jfrRetryProofImplementation"(project(":core"))
     "jfrRetryProofImplementation"(platform("org.junit:junit-bom:5.11.4"))
     "jfrRetryProofImplementation"("org.junit.jupiter:junit-jupiter")
     "jfrRetryProofImplementation"("org.junit.platform:junit-platform-launcher")
-    "jfrRetryProofImplementation"("ch.qos.logback:logback-classic:1.5.17")
-    "jfrRetryProofImplementation"("org.slf4j:slf4j-api:2.0.17")
+    "jfrRetryProofImplementation"("ch.qos.logback:logback-classic:1.6.8")
+    "jfrRetryProofImplementation"("org.slf4j:slf4j-api:2.0.18")
 }
 
 /**
