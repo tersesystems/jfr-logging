@@ -161,34 +161,53 @@ All adapters share one setting, with the same default:
 
 ### Logback
 
-Add the appender to `logback.xml`:
+Use this `logback.xml` to send `DEBUG` events to JFR while keeping console
+and file logs at `INFO` and above.
 
 ```xml
 <configuration>
   <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+      <level>INFO</level>
+    </filter>
     <encoder>
       <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
     </encoder>
   </appender>
 
-  <!-- Writes every logging event to JFR as a com.tersesystems.jfr.logging.JfrLogEvent -->
-  <appender name="JFR" class="com.tersesystems.jfr.logback.LogbackJfrAppender">
-    <!-- Optional positive limit; omitted by default -->
+  <appender name="FILE" class="ch.qos.logback.core.FileAppender">
+    <file>app.log</file>
+    <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+      <level>INFO</level>
+    </filter>
+    <encoder>
+      <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+    </encoder>
   </appender>
 
-  <root level="INFO">
+  <appender name="JFR" class="com.tersesystems.jfr.logback.LogbackJfrAppender"/>
+
+  <root level="DEBUG">
     <appender-ref ref="CONSOLE"/>
+    <appender-ref ref="FILE"/>
     <appender-ref ref="JFR"/>
   </root>
 </configuration>
 ```
+
+Logback applies the logger level before any appender sees the event. Change the
+root level to `TRACE` to capture both `TRACE` and `DEBUG` in JFR. The
+`ThresholdFilter` on each regular appender drops events below `INFO`. The JFR
+appender also receives `INFO` and higher levels.
 
 The appender records the formatted message, MDC as JSON, Logback key-value
 pairs, marker names as a JSON array, and the stack trace of any throwable.
 
 ### Log4j 2
 
-Add the appender to the XML configuration through the `Jfr` plugin:
+In `log4j2.xml`, set the root logger to `DEBUG` and put the `INFO`
+threshold on the console and file appender references. The `Jfr` plugin
+receives all events enabled by the logger.
 
 ```xml
 <Configuration>
@@ -197,18 +216,24 @@ Add the appender to the XML configuration through the `Jfr` plugin:
       <PatternLayout pattern="%d{HH:mm:ss.SSS} [%t] %-5level %logger{36} - %msg%n"/>
     </Console>
 
-    <!-- Writes every logging event to JFR as a com.tersesystems.jfr.logging.JfrLogEvent -->
+    <File name="FILE" fileName="app.log">
+      <PatternLayout pattern="%d{HH:mm:ss.SSS} [%t] %-5level %logger{36} - %msg%n"/>
+    </File>
+
     <Jfr name="JFR"/>
   </Appenders>
 
   <Loggers>
-    <Root level="INFO">
-      <AppenderRef ref="CONSOLE"/>
+    <Root level="DEBUG">
+      <AppenderRef ref="CONSOLE" level="INFO"/>
+      <AppenderRef ref="FILE" level="INFO"/>
       <AppenderRef ref="JFR"/>
     </Root>
   </Loggers>
 </Configuration>
 ```
+
+Set the root level to `TRACE` to record `TRACE` in JFR as well.
 
 The appender records the formatted message, thread context data as JSON, the
 data of a `MapMessage` or `StructuredDataMessage` as a JSON array of
@@ -217,17 +242,27 @@ array, and the stack trace of any throwable.
 
 ### java.util.logging
 
-Add the handler to `logging.properties`, keyed by its fully qualified class name
-as the JDK's own handlers are:
+In `logging.properties`, set the root logger (`.level`) and the JFR handler
+to `FINE`, JUL's debug level. Set the console and file handlers to `INFO`.
 
 ```properties
-handlers = java.util.logging.ConsoleHandler, com.tersesystems.jfr.jul.JulJfrHandler
+handlers = java.util.logging.ConsoleHandler, java.util.logging.FileHandler, com.tersesystems.jfr.jul.JulJfrHandler
+.level = FINE
 
 java.util.logging.ConsoleHandler.level = INFO
 java.util.logging.ConsoleHandler.formatter = java.util.logging.SimpleFormatter
 
-com.tersesystems.jfr.jul.JulJfrHandler.level = INFO
+java.util.logging.FileHandler.level = INFO
+java.util.logging.FileHandler.pattern = app.log
+java.util.logging.FileHandler.append = true
+java.util.logging.FileHandler.formatter = java.util.logging.SimpleFormatter
+
+com.tersesystems.jfr.jul.JulJfrHandler.level = FINE
 ```
+
+Set both `.level` and `com.tersesystems.jfr.jul.JulJfrHandler.level` to
+`FINEST` to record `FINER` and `FINEST` as well. JFR preserves the original
+JUL level names.
 
 Point the JVM at the file and put the handler's jar on the classpath:
 
@@ -247,15 +282,16 @@ There is no agent or autoconfiguration: the application registers the processor
 on its own.
 
 ```java
+import com.tersesystems.jfr.otel.JfrLogRecordProcessor;
 import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.logs.SdkLoggerProvider;
-import com.tersesystems.jfr.otel.JfrLogRecordProcessor;
 
 SdkLoggerProvider loggerProvider =
     SdkLoggerProvider.builder()
         .addLogRecordProcessor(JfrLogRecordProcessor.create())
         .build();
-OpenTelemetrySdk.builder().setLoggerProvider(loggerProvider).build();
+OpenTelemetrySdk openTelemetry =
+    OpenTelemetrySdk.builder().setLoggerProvider(loggerProvider).build();
 ```
 
 Or configured through the builder:
@@ -267,6 +303,26 @@ JfrLogRecordProcessor processor =
     JfrLogRecordProcessor.builder()
         .build();
 ```
+
+For logs bridged from Logback, add OpenTelemetry's
+`opentelemetry-logback-appender-1.0` dependency. In the [Logback example](#logback),
+replace the `JFR` appender declaration with OpenTelemetry's appender.
+
+```xml
+<appender name="JFR"
+          class="io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender"/>
+```
+
+Call `OpenTelemetryAppender.install(openTelemetry)` after building the SDK
+to connect the bridge to the JFR processor. The Logback root level controls
+which events reach the bridge. The console and file filters still keep those
+outputs at `INFO` and above.
+
+If the application emits records directly through the OpenTelemetry Logs API,
+emit them with `Severity.DEBUG` or `Severity.TRACE`. The JFR processor records
+all severities it receives. If you also export logs from the same SDK, apply the
+`INFO` minimum on that export path so the JFR processor can still receive
+`DEBUG` and `TRACE`.
 
 ## Reading the Events
 
