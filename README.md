@@ -94,6 +94,36 @@ fastjson2 and expects the OpenTelemetry SDK to come from the application; the
 log4j2 jar bundles `core` and fastjson2 and expects log4j-core to come from the
 application.
 
+## JFR retry proof
+
+A flaky test can pass on retry and leave CI green. The Logback proof saves a JFR
+recording of the first failure so you can line up its DEBUG logs with CPU
+samples, GC pauses, allocations, thread activity, and slow I/O. It uses the
+JDK’s built-in `profile` configuration.
+
+```sh
+./gradlew :logback:verifyJfrRetryProof
+```
+
+Three fixtures fail once and pass on retry. A successful run prints
+`JFR retry proof verified.` Open the failed attempts’ `.jfr` files in JDK
+Mission Control or run `jfr summary` on them. Locally, look under
+`logback/build/jfrRetryProof*/evidence/recordings/`. In GitHub Actions,
+download `jfr-retry-proof-evidence` from the workflow run within three days.
+
+For a local investigation, use [`jfr configure`](https://egahlin.github.io/2022/05/31/improved-ergonomics.html)
+to tune the profile. For example, increase allocation sampling when looking
+for memory pressure.
+
+```sh
+jfr configure --input profile.jfc allocation-profiling=high --output /tmp/jfr-retry.jfc
+./gradlew :logback:verifyJfrRetryProof -PjfrRetryProof.settingsFile=/tmp/jfr-retry.jfc
+```
+
+For suspected leaks, inspect `jdk.OldObjectSample` events in a longer
+reproduction. GC-root tracing can pause the JVM, so use it in a separate
+run when investigating timing-sensitive failures.
+
 ## Preventing Data Loss
 
 The JVM silently drops a single event if the event's serialized size exceeds 256
